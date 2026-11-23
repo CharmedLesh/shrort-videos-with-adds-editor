@@ -1,0 +1,28 @@
+{
+  "name": "shorts-pipeline-desktop",
+  "productName": "Shorts Pipeline",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop UI for the short videos pipeline (runs the Python scripts in the parent folder)",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.4.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}

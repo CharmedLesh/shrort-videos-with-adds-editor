@@ -1,0 +1,75 @@
+# Pipeline configuration. Paths are relative to this file.
+#   step 1  analyze.py        -> output/metadata/<id>.json + output/manifest.json
+#   step 2  compose_banner.py -> output/final/<id>/banner.mp4
+#   step 3  midroll (next)    -> output/final/<id>/midroll.mp4
+
+input_dir: input          # short videos only, one finished clip per file
+output_dir: output
+extensions: [.mp4, .mov, .mkv, .webm]
+
+# Step 1: silence detection written to the metadata.
+analysis:
+  silence_noise_db: -30     # quieter than this counts as silence (dB)
+  silence_min_duration: 0.3 # shortest silence to report (s)
+
+# Steps 2/3: vertical composition (compose_banner.py, layout.py).
+# Coordinates are in output pixels (1080x1920, origin top-left).
+compose:
+  output_dir: output/final
+  width: 1080
+  height: 1920
+  max_fps: 30
+  encode: {crf: 20, preset: veryfast, audio_bitrate: 128k, audio_rate: 48000}
+  background:
+    dir: assets/backgrounds   # .mp4 (main) or images (fallback); audio is never used
+    darken: 0.15              # 0-1, black overlay opacity
+    blur: 0                   # gaussian sigma, 0 = off
+    random_offset: false      # videos: start the loop at a per-video seeded offset
+    motion: none              # images only: none | slow_zoom
+  circle:
+    diameter: 1040            # 20 px side margins; with center y 1341: spans y 821-1861
+    center: [540, 1341]       # 28 px below the banner bbox (bottom y 793)
+    focus_y: 0.5              # vertical crop position: 0 = top, 0.5 = centre, 1 = bottom
+    fit: cover                # cover (fills the circle) | contain (whole video inside, black around) | contain_cut (longer side = diameter)
+    # The circle is always filled (object-fit: cover). Many clips have black bars
+    # burned into the 1280x720 frame; those are detected (cropdetect over the whole
+    # clip) and cropped away first, so the cover-fit uses the real picture.
+    remove_black_bars: true
+    bars_limit: 24            # cropdetect black threshold (0-255)
+    bars_inset: 2             # px shaved off detected bar edges (soft borders)
+    bars_min_area: 0.02       # detected area below this share of the frame -> ignore
+    border_px: 0
+    border_color: "0xFFFFFF"
+  square:                     # "Square" format in the app: the video in a rectangle (cover)
+    size: 1040                # 1:1 = 1040x1040; 16:9 / 3:4 fit in this square (longer side)
+    bottom: 59                # gap below the box (px); same place as the circle's bottom
+    aspect: "1:1"             # default aspect ratio: 1:1 | 16:9 | 3:4
+    radius: 0                 # default corner radius (px); 0 = sharp corners
+  banner:
+    path: assets/banner       # a file, or a folder (then the newest .mov is used)
+    width: 946                # rendered width of the whole .mov canvas
+    center: [540, 516]        # centre of the .mov canvas; visible bbox top y 201 = as high as the 200 px top UI band allows
+    chroma_key: null          # e.g. {color: "0x00FF00", similarity: 0.25, blend: 0.05}
+    alpha_threshold: 10       # alpha > this counts as visible (bbox measurement)
+    sample_fps: 4             # frames/s sampled from the .mov for the visible bbox
+  midroll:                    # "Create video" tab (create_video.py)
+    dir: assets/midrolls      # short ad videos
+    tail_guard: 3             # never insert in the last N seconds
+    long_from: 20             # videos at least this long prefer `window`; shorter: [0, duration - tail_guard]
+    window: [9, 21]           # preferred insertion range (s) for long videos
+    min_at: 1                 # never insert before this (s)
+    fit: contain              # how the midroll fills 1080x1920: contain (black bars) | cover (crop)
+  full_frame:                 # "Full frame" format: the input fills the frame, no background/circle
+    fit: contain              # contain (black bars) | cover (crop)
+  rules:
+    min_banner_area_ratio: 0.1667   # visible banner bbox >= 1/6 of the frame
+    duration_tolerance: 0.05        # output duration vs input video (s)
+  safe_zones:
+    platforms: [tiktok, instagram]  # unsafe if inside a zone of ANY listed platform
+    right_from_y: 700               # right button column starts here
+    tiktok:    {top: 130, bottom: 420, right: 140}
+    instagram: {top: 200, bottom: 440, right: 130}
+
+# "Create video" tab: videos made from hand-picked assets (create_video.py).
+create:
+  output_dir: output/videos   # each .mp4 carries its recipe (input + assets) in its metadata

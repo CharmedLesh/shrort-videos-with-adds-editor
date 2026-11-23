@@ -1,0 +1,40 @@
+# The desktop app has its own rules in desktop/.gitignore (node_modules, dist, ...).
+
+# ---------------------------------------------------------------- media
+# Videos and images are big and personal: keep only the folder layout (.gitkeep).
+/input/*
+!/input/.gitkeep
+/assets/backgrounds/*
+!/assets/backgrounds/.gitkeep
+/assets/banner/*
+!/assets/banner/.gitkeep
+/assets/midrolls/*
+!/assets/midrolls/.gitkeep
+
+# Everything the scripts produce: renders, metadata, caches, .recipes.json
+/output/
+
+# Saved layout presets (made in the app, per user)
+/presets.json
+
+# --------------------------------------------------------------- python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+env/
+*.egg-info/
+
+# ------------------------------------------------------------------ misc
+*.tmp
+*.part
+*.log
+.env
+.env.*
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
