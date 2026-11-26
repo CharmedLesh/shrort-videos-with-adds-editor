@@ -4,6 +4,8 @@ node_modules/
 # build output (vite build, packaged installers)
 dist/
 dist-electron/
+# bundled runtime downloaded by scripts/prepare-runtime.mjs (Python, ffmpeg)
+vendor/
 release/
 out/
 *.tsbuildinfo

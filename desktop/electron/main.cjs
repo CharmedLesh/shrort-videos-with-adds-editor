@@ -27,11 +27,49 @@ protocol.registerSchemesAsPrivileged([
 /** @type {BrowserWindow | null} */
 let win = null;
 
+// ---------- runtime: dev (scripts in the repo) vs. installed (bundled) ----------
+//
+// Installed, the app brings everything (see package.json "build" / scripts/prepare-runtime.mjs):
+//   resources/pipeline/  the Python scripts + the default config.yaml
+//   resources/python/    embedded Python with numpy, pyyaml, pillow
+//   resources/ffmpeg/    ffmpeg.exe, ffprobe.exe
+// and keeps its working folder (input, assets, output, config.yaml, presets) in
+// Documents\Shorts Pipeline. In dev the scripts and the working folder are the repo.
+const PACKAGED = app.isPackaged;
+const RES = process.resourcesPath;
+const bundledPython = () => path.join(RES, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
+if (PACKAGED) {
+  // ffmpeg/ffprobe for everything: Python's subprocesses and the app's own probes.
+  process.env.PATH = `${path.join(RES, "ffmpeg")}${path.delimiter}${process.env.PATH ?? ""}`;
+}
+/** Where the .py files are. */
+const scriptsDir = () => (PACKAGED ? path.join(RES, "pipeline") : settings.root);
+/** python <script> ... --config <working folder>/config.yaml (outputs go next to it). */
+const scriptArgs = (file, args = []) => [path.join(scriptsDir(), file), ...args, "--config", path.join(settings.root, "config.yaml")];
+const pythonEnv = () => ({
+  ...process.env,
+  // UTF-8 everywhere: input file names contain Cyrillic and emoji.
+  PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1",
+  ...(PACKAGED && { PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1" }),
+});
+
+/** Folders + default config.yaml for a working folder that doesn't have them yet. */
+function ensureWorkspace(root) {
+  if (!PACKAGED || !root) return;
+  for (const d of ["input", "assets/backgrounds", "assets/banner", "assets/midrolls", "output/videos"]) {
+    fs.mkdirSync(path.join(root, d), { recursive: true });
+  }
+  const cfg = path.join(root, "config.yaml");
+  if (!fs.existsSync(cfg)) fs.copyFileSync(path.join(RES, "pipeline", "config.yaml"), cfg);
+}
+
 // ---------- settings (persisted in the user data folder) ----------
 
-const settingsFile = () => path.join(app.getPath("userData"), "settings.json");
+// Dev and the installed app share the user data folder; keep their settings apart.
+const settingsFile = () => path.join(app.getPath("userData"), PACKAGED ? "settings-installed.json" : "settings.json");
 
 function defaultRoot() {
+  if (PACKAGED) return process.env.SHORTS_PIPELINE_HOME || path.join(app.getPath("documents"), "Shorts Pipeline");
   // In dev the app lives in <project>/desktop, so the scripts are one level up.
   const guess = path.resolve(__dirname, "..", "..");
   return fs.existsSync(path.join(guess, SCRIPTS.create)) ? guess : "";
@@ -42,7 +80,7 @@ function loadSettings() {
   try { s = JSON.parse(fs.readFileSync(settingsFile(), "utf8")); } catch {}
   return {
     root: s.root || defaultRoot(),
-    python: s.python || (process.platform === "win32" ? "python" : "python3"),
+    python: s.python || (PACKAGED ? bundledPython() : process.platform === "win32" ? "python" : "python3"),
   };
 }
 
@@ -50,10 +88,17 @@ let settings = null;
 
 function saveSettings(patch) {
   settings = { ...settings, ...patch };
+  if (PACKAGED && !settings.python) settings.python = bundledPython();
+  // The bundled Python is stored as "default" (not its path), so it survives the app
+  // being installed somewhere else.
+  const stored = { ...settings, python: PACKAGED && settings.python === bundledPython() ? undefined : settings.python };
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
-  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
-  return settings;
+  fs.writeFileSync(settingsFile(), JSON.stringify(stored, null, 2));
+  return publicSettings();
 }
+
+/** What the UI gets: the settings + whether this is the installed app. */
+const publicSettings = () => ({ ...settings, packaged: PACKAGED, bundledPython: PACKAGED ? bundledPython() : null });
 
 // ---------- helpers ----------
 
@@ -101,12 +146,21 @@ async function writePresets(presets) {
 // ---------- project check ----------
 
 async function loadProject() {
+  try {
+    ensureWorkspace(settings.root);
+  } catch (e) {
+    return { ok: false, error: `Could not set up ${settings.root}: ${e.message}`, root: settings.root };
+  }
   const ok = settings.root
-    && (await exists(path.join(settings.root, SCRIPTS.create)))
+    && (await exists(path.join(scriptsDir(), SCRIPTS.create)))
     && (await exists(path.join(settings.root, "config.yaml")));
   return ok
     ? { ok: true, root: settings.root }
-    : { ok: false, error: "Project folder not set, or it has no create_video.py / config.yaml", root: settings.root };
+    : {
+        ok: false,
+        error: PACKAGED ? "Working folder not set, or it has no config.yaml" : "Project folder not set, or it has no create_video.py / config.yaml",
+        root: settings.root,
+      };
 }
 
 // ---------- running Python scripts ----------
@@ -124,12 +178,11 @@ function startJob({ script, args = [] }) {
   const file = SCRIPTS[script];
   if (!file) throw new Error(`Unknown script: ${script}`);
   const id = ++jobSeq;
-  const fullArgs = ["-u", file, ...args];
+  const fullArgs = ["-u", ...scriptArgs(file, args)];
   const proc = spawn(settings.python, fullArgs, {
     cwd: settings.root,
     windowsHide: true,
-    // UTF-8 everywhere: input file names contain Cyrillic and emoji.
-    env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+    env: pythonEnv(),
   });
   job = { id, proc };
   send("job:start", { id, script, cmd: [settings.python, ...fullArgs].join(" "), startedAt: Date.now() });
@@ -174,11 +227,14 @@ function cancelJob() {
 // ---------- IPC ----------
 
 function registerIpc() {
-  ipcMain.handle("settings:get", () => settings);
+  ipcMain.handle("settings:get", () => publicSettings());
   ipcMain.handle("settings:set", (_e, patch) => saveSettings(patch));
   ipcMain.handle("settings:chooseRoot", async () => {
-    const r = await dialog.showOpenDialog(win, { properties: ["openDirectory"], title: "Pipeline project folder" });
-    if (r.canceled || !r.filePaths[0]) return settings;
+    const r = await dialog.showOpenDialog(win, {
+      properties: ["openDirectory", "createDirectory"],
+      title: PACKAGED ? "Working folder (input, assets, output, config.yaml)" : "Pipeline project folder",
+    });
+    if (r.canceled || !r.filePaths[0]) return publicSettings();
     return saveSettings({ root: r.filePaths[0] });
   });
 
@@ -226,7 +282,7 @@ function registerIpc() {
     const py = settings.python;
     const [python, modules, ffmpeg, ffprobe] = await Promise.all([
       run(py, ["--version"]),
-      run(py, ["-c", "import numpy, yaml, PIL; print('numpy, pyyaml, Pillow OK')"]),
+      run(py, ["-c", "import numpy, yaml, PIL; print('numpy, pyyaml, Pillow OK')"], { env: pythonEnv() }),
       run("ffmpeg", ["-hide_banner", "-version"]),
       run("ffprobe", ["-hide_banner", "-version"]),
     ]);
@@ -246,12 +302,15 @@ function registerIpc() {
   });
   create.register(ipcMain, {
     getSettings: () => settings,
+    scriptArgs,
+    pythonEnv,
     assets: assetsApi,
     startJob,
     tmpDir: path.join(app.getPath("userData"), "jobs"),
   });
 
-  ipcMain.handle("shell:open", (_e, p) => (insideRoot(p) ? shell.openPath(p) : "outside project"));
+  ipcMain.handle("shell:open", (_e, p) =>
+    insideRoot(p) || path.resolve(p) === path.resolve(settings.root) ? shell.openPath(p) : "outside project");
   ipcMain.handle("shell:reveal", (_e, p) => { if (insideRoot(p)) shell.showItemInFolder(p); });
 }
 

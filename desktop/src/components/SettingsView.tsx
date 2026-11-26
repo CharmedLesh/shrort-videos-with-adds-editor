@@ -23,17 +23,28 @@ export default function SettingsView({ settings, onChange }: { settings: Setting
       <h1>Settings</h1>
 
       <div className="field">
-        <label>Project folder (contains create_video.py and config.yaml)</label>
+        <label>
+          {settings.packaged
+            ? "Working folder (input, assets, output, config.yaml and presets; missing folders and the default config are created)"
+            : "Project folder (contains create_video.py and config.yaml)"}
+        </label>
         <div className="row">
           <input className="input mono" value={settings.root} readOnly />
           <button className="btn" onClick={async () => onChange(await api.chooseRoot())}>
             Change…
           </button>
+          <button className="btn ghost" onClick={() => api.openPath(settings.root)}>
+            Open
+          </button>
         </div>
       </div>
 
       <div className="field">
-        <label>Python executable (a venv path works too, e.g. C:\project\.venv\Scripts\python.exe)</label>
+        <label>
+          {settings.packaged
+            ? "Python executable (the app brings its own; change it only to use another Python)"
+            : "Python executable (a venv path works too, e.g. C:\\project\\.venv\\Scripts\\python.exe)"}
+        </label>
         <div className="row">
           <input className="input mono" value={python} onChange={(e) => setPython(e.target.value)} />
           <button
@@ -43,6 +54,17 @@ export default function SettingsView({ settings, onChange }: { settings: Setting
           >
             Save
           </button>
+          {settings.packaged && settings.bundledPython && settings.python !== settings.bundledPython && (
+            <button
+              className="btn ghost"
+              onClick={async () => {
+                setPython(settings.bundledPython!);
+                onChange(await api.setSettings({ python: settings.bundledPython! }));
+              }}
+            >
+              Use bundled
+            </button>
+          )}
         </div>
       </div>
 

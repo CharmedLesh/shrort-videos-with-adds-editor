@@ -1,0 +1,80 @@
+# Builds the Windows installer and publishes it as a GitHub Release.
+#
+#   1. bump "version" in desktop/package.json (e.g. 0.2.0) and commit
+#   2. git tag v0.2.0 && git push origin v0.2.0
+#
+# The Release "v0.2.0" then gets Shorts-Pipeline-Setup-0.2.0.exe attached; anyone can
+# download it from the repo's Releases page. "Run workflow" (manual) builds the
+# installer as a workflow artifact only, without making a release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      # prepare-runtime.mjs uses a local pip to fetch the bundled Python's wheels.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package.json version $v"
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Cache runtime downloads (Python, ffmpeg)
+        uses: actions/cache@v4
+        with:
+          path: desktop/vendor/.downloads
+          key: runtime-${{ hashFiles('desktop/scripts/prepare-runtime.mjs') }}
+
+      - name: Bundle Python + ffmpeg
+        run: node scripts/prepare-runtime.mjs
+
+      - run: npm run build
+
+      - name: Build installer
+        run: npx electron-builder --win --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: desktop/release/*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/*.exe \
+            --title "Shorts Pipeline $GITHUB_REF_NAME" \
+            --generate-notes \
+            --notes "Download **Shorts-Pipeline-Setup-*.exe** below and run it. Windows may show \"Windows protected your PC\" (the app isn't code-signed): click **More info → Run anyway**."

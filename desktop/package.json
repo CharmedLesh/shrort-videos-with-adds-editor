@@ -3,18 +3,19 @@
   "productName": "Shorts Pipeline",
   "version": "0.1.0",
   "private": true,
-  "description": "Desktop UI for the short videos pipeline (runs the Python scripts in the parent folder)",
+  "description": "Desktop app for the short videos pipeline (React UI + the Python scripts)",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "vite build",
     "start": "vite build && electron .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepare-runtime": "node scripts/prepare-runtime.mjs",
+    "dist": "node scripts/prepare-runtime.mjs && vite build && electron-builder --win",
+    "dist:dir": "node scripts/prepare-runtime.mjs && vite build && electron-builder --win --dir"
   },
   "dependencies": {
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
@@ -22,7 +23,68 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
+  },
+  "author": "Shorts Pipeline",
+  "build": {
+    "appId": "app.shortspipeline.desktop",
+    "productName": "Shorts Pipeline",
+    "copyright": "Shorts Pipeline",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/python",
+        "to": "python"
+      },
+      {
+        "from": "vendor/ffmpeg",
+        "to": "ffmpeg"
+      },
+      {
+        "from": "..",
+        "to": "pipeline",
+        "filter": [
+          "analyze.py",
+          "compose_banner.py",
+          "create_video.py",
+          "layout.py",
+          "config.yaml"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Shorts Pipeline",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Shorts-Pipeline-Setup-${version}.${ext}"
+    }
   }
 }

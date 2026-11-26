@@ -1,6 +1,12 @@
 // Types for the bridge exposed by electron/preload.cjs.
 
-export type Settings = { root: string; python: string };
+export type Settings = {
+  root: string;
+  python: string;
+  /** installed app (bundled Python/ffmpeg, working folder in Documents) vs. dev */
+  packaged?: boolean;
+  bundledPython?: string | null;
+};
 
 export type Project = { ok: true; root: string } | { ok: false; error: string; root: string };
 

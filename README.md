@@ -2,6 +2,8 @@
 
 Turns short videos into vertical shorts (TikTok / Instagram Reels) with an embedded ad creative.
 
+**Download (Windows):** get `Shorts-Pipeline-Setup-<version>.exe` from the [latest release](https://github.com/CharmedLesh/shrort-videos-with-adds-editor/releases/latest) and run it. It needs nothing else installed. The installer isn't code-signed, so if Windows shows "Windows protected your PC", click **More info → Run anyway**. How releases are built: [desktop/README.md](desktop/README.md#releasing-github-releases).
+
 1. **`analyze.py`** writes metadata for every video in `input/`: duration, resolution, fps, audio, and where the **silences** are.
 2. **`compose_banner.py`** renders the **banner version**: background + the video in a circle + the animated banner, 1080×1920 (see [Step 2](#step-2-banner-version)).
 3. Midroll version: next step, not built yet. It will read the same metadata (silences are where a midroll can go).

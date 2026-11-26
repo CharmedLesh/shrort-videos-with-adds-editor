@@ -48,7 +48,7 @@ function normalLayout(l) {
 }
 
 function register(ipcMain, ctx) {
-  // ctx: { getSettings(), assets: { list }, startJob({script, args}), tmpDir }
+  // ctx: { getSettings(), scriptArgs(file, args), pythonEnv(), assets: { list }, startJob({script, args}), tmpDir }
   const ref = async (file) => (file ? { name: path.basename(file), fp: await fingerprint(file) } : null);
 
   /** What makes two videos "the same": mode + the exact files + midroll position. */
@@ -95,10 +95,10 @@ function register(ipcMain, ctx) {
   function runPlan(items) {
     const s = ctx.getSettings();
     return new Promise((resolve) => {
-      const p = spawn(s.python, ["create_video.py", "plan"], {
+      const p = spawn(s.python, ctx.scriptArgs("create_video.py", ["plan"]), {
         cwd: s.root,
         windowsHide: true,
-        env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+        env: ctx.pythonEnv(),
       });
       let out = "", err = "";
       p.stdout.setEncoding("utf8").on("data", (d) => { out += d; });
